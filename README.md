@@ -7,14 +7,14 @@ Reusable AI coding agent skills installable via [skills.sh](https://skills.sh/).
 ```bash
 npx skills add zek/skills
 # or install a single skill:
-npx skills add zek/skills --skill xcode-compilation-cache
+npx skills add zek/skills --skill mobile-build-cache
 ```
 
 ## Skills
 
 | Skill | Description |
 |---|---|
-| [xcode-compilation-cache](./skills/xcode-compilation-cache/SKILL.md) | Configure, verify, and troubleshoot Xcode 26+ LLVM CAS, Xcode 27+ cross-worktree prefix mapping, Xcode GUI CAS, SPM, CocoaPods, React Native/Expo, and macOS CI caching. |
+| [mobile-build-cache](./skills/mobile-build-cache/SKILL.md) | Speed up iOS, Android and React Native/Expo builds with persistent caches: Xcode CAS and prefix mapping, ccache for Pods and Android NDK, Gradle build cache, Metro cache, and build step timing. |
 
 ## License
 
