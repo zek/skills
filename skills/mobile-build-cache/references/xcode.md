@@ -1,10 +1,4 @@
----
-name: xcode-compilation-cache
-description: >-
-  Configure, verify, and troubleshoot Xcode 26+ LLVM compilation caching (CAS) and Xcode 27+ cross-worktree prefix mapping for fast parallel git worktree builds, Xcode GUI builds, SPM, CocoaPods, React Native/Expo, and macOS CI runners. Use when speeding up iOS/macOS Xcode builds, setting up multi-agent worktree caching, fixing low CAS hit rates, or adding CAS to CI workflows.
----
-
-# Xcode Compilation Cache
+# Xcode: CAS, prefix mapping, ccache for Pods
 
 Each worktree keeps an isolated default `DerivedData` while sharing one content-addressed compilation cache (`CompilationCache.noindex`) and rewriting worktree-specific paths with Xcode 27 prefix maps.
 
@@ -25,9 +19,10 @@ Each worktree keeps an isolated default `DerivedData` while sharing one content-
    - Check disabled explicit modules: `grep -rn 'SWIFT_ENABLE_EXPLICIT_MODULES = NO'`.
    - Check test path literals: `grep -rn '#filePath\|#file' *Tests/`.
    - Check macOS CI workflows for `xcodebuild` or `asc xcode archive`.
+   - Measure archive step times first ([xcode-snippets.md](./xcode-snippets.md) §7).
 
 2. **Install CLI wrapper:**
-   - Copy [scripts/xcodebuild-cached.sh](./scripts/xcodebuild-cached.sh) into the repo (for example `ios/scripts/xcodebuild-cached.sh`, `chmod +x`).
+   - Copy [scripts/xcodebuild-cached.sh](../scripts/xcodebuild-cached.sh) into the repo (for example `ios/scripts/xcodebuild-cached.sh`, `chmod +x`).
    - Wrapper keeps `/usr/bin/xcodebuild`, guards against recursion (`XCODEBUILD_CACHED_ACTIVE=1`), enables CAS + `20G` limit on Xcode >= 26, enables prefix mapping (`$WORKTREE_ROOT=/^wt $(OBJROOT)=/^obj`, plus `$(SYMROOT)=/^sym` for CocoaPods workspaces) on Xcode >= 27, and shares `Package.resolved`-keyed SPM checkouts for non-workspace projects.
 
 3. **Wire React Native / Expo CLI (if applicable):**
@@ -56,6 +51,7 @@ Each worktree keeps an isolated default `DerivedData` while sharing one content-
    - Enable `COMPILATION_CACHE_ENABLE_CACHING=YES`, persistent `COMPILATION_CACHE_CAS_PATH` (under `$RUNNER_TOOL_CACHE` when set), `COMPILATION_CACHE_LIMIT_SIZE=25G`, `COMPILER_INDEX_STORE_ENABLE=NO`, `INDEX_ENABLE_DATA_STORE=NO` on Xcode >= 26.
    - Leave prefix mapping OFF on Xcode 27.0 runners (see Critical Traps) and on Release archive jobs that upload dSYMs (for example Sentry).
    - Keep `USE_CCACHE=1` when already used for C/C++/ObjC Pods: `swift-build` ignores non-`clang` wrapper basenames so Swift still uses CAS while `ccache` serves Pods C/C++.
+   - ccache for Pods: persistent `CCACHE_DIR`, `CCACHE_MAXSIZE` sized for one full build ([ccache.md](./ccache.md)).
 
 8. **Verify and benchmark:**
    - Inspect resolved settings: `xcodebuild -showBuildSettings ... | grep -E 'COMPILATION_CACHE|EXPLICIT_MODULES'`.
@@ -71,6 +67,7 @@ Each worktree keeps an isolated default `DerivedData` while sharing one content-
 - **XcodeGen & lockfile side effects:** Running `xcodegen generate` inside a worktree with gitignored `.xcconfig` files or nested relative paths can rewrite `mainGroup` names in `project.pbxproj`. Running `pod install` under newer `bun`/node stores can rewrite lockfile paths and `REACT_NATIVE_PATH` hashes. Diff carefully and revert unrelated noise.
 - **`-showBuildSettings` limit display quirk:** `xcodebuild -showBuildSettings` prints `COMPILATION_CACHE_LIMIT_SIZE = 0` in the target section even when overridden on CLI or in `project.pbxproj`; `SWBCore.CASOptions` still enforces it during builds.
 - **Bounded disk size:** Always set `COMPILATION_CACHE_LIMIT_SIZE` (`20G` local, `25G` CI) so `CompilationCache.noindex` does not grow unbounded.
+- **Quiet archive tools:** `asc xcode archive` and `xcodebuild -quiet` print nothing for `-showBuildTimingSummary`; read step times from the `.xcactivitylog` with XCLogParser.
 - **Headless SPM plugins/macros:** Pass `-skipPackagePluginValidation -skipMacroValidation` for non-interactive SPM builds.
 
-See [references/troubleshooting.md](./references/troubleshooting.md) for copy-paste snippets and diagnostic log parsing.
+Copy-paste snippets and diagnostic log parsing: [xcode-snippets.md](./xcode-snippets.md).

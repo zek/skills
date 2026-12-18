@@ -100,3 +100,32 @@ To inspect what missed and verify prefix maps on a target:
 1. Check `SwiftDriver\ Compilation <Target>` in `build.log` for `-explicit-module-build`, `-cache-compile-job`, and `-scanner-prefix-map` flags.
 2. Dump `-fdepscan` / CAS key misses on the target build log; any remaining absolute `/Users/...` or per-worktree DerivedData path inside `GeneratedModuleMaps*` or sibling target frameworks needs `$(OBJROOT)=/^obj` or `$(SYMROOT)=/^sym` (or a shared `-clonedSourcePackagesDirPath`).
 3. Measure CAS size with `du -sh "$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex"`.
+
+## 7. Archive Step Times (XCLogParser)
+
+Works after `asc xcode archive` or `xcodebuild -quiet`. Point `DERIVED` at the archive's `-derivedDataPath` (or default `DerivedData/<Project>-*`).
+
+```bash
+LOG=$(ls -t "$DERIVED"/Logs/Build/*.xcactivitylog | head -n 1)
+command -v xclogparser >/dev/null || brew install xclogparser
+xclogparser parse --file "$LOG" --reporter flatJson --output steps.json
+jq -r '
+  (map(select(.type == "main")) | first | .startTimestamp) as $t0
+  | "Longest steps (duration, start offset):",
+    (map(select(.type == "detail")) | sort_by(-.duration) | .[:25][]
+     | "\(.duration | floor)s @\(.startTimestamp - $t0 | floor)s \(.detailStepType) \(.title[0:110])"),
+    "Total by step type:",
+    (map(select(.type == "detail")) | group_by(.detailStepType)
+     | map({type: .[0].detailStepType, n: length, s: (map(.duration) | add)}) | sort_by(-.s)[]
+     | "\(.s | floor)s \(.type) (\(.n))"),
+    "Longest targets:",
+    (map(select(.type == "target")) | sort_by(-.duration) | .[:10][]
+     | "\(.duration | floor)s @\(.startTimestamp - $t0 | floor)s \(.title)")
+' steps.json
+```
+
+Read it:
+- `@offset` + duration = critical path; summed totals overlap (parallel steps).
+- `scriptExecution` on top (RN bundle, expo-updates, Sentry upload): CAS cannot help → [metro.md](./metro.md).
+- `cCompilation` / `swiftCompilation` on top: CAS or ccache misses → §6, [ccache.md](./ccache.md).
+- Keep the step non-fatal in CI (`|| true`).
